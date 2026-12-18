@@ -1,0 +1,33 @@
+name: Build & Release rona-engine-ime (Manual Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.1)'
+        required: true
+        default: 'v1.0.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build-ime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cross-compile Wine IME bridge (64-bit & 32-bit)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 zip
+          mkdir -p dist
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -mwindows -municode -static -static-libgcc -s             src/kora_ime_bridge.c -o dist/kora_ime_bridge64.exe -luser32 -lkernel32 -lm
+          i686-w64-mingw32-gcc -O2 -Wall -Wextra -mwindows -municode -static -static-libgcc -s             src/kora_ime_bridge.c -o dist/kora_ime_bridge.exe -luser32 -lkernel32 -lm
+      - name: Package & Publish Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          (cd dist && zip -q ../rona-engine-ime-${TAG}.zip kora_ime_bridge64.exe kora_ime_bridge.exe)
+          sha256sum rona-engine-ime-${TAG}.zip > SHA256SUMS.txt
+          gh release create "$TAG" rona-engine-ime-${TAG}.zip SHA256SUMS.txt --title "rona-engine-ime $TAG" --notes "Wine IME bridge 64-bit and 32-bit binaries." ||           gh release upload "$TAG" rona-engine-ime-${TAG}.zip SHA256SUMS.txt --clobber
